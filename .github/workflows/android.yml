@@ -1,0 +1,61 @@
+
+name: Build ULTRON Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'ULTRON_MOBILE_POCO_X6_PRO.zip'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android
+        uses: android-actions/setup-android@v3
+
+      - name: Create React Native project
+        run: |
+          npx @react-native-community/cli@latest init ULTRON --version 0.81.0
+
+      - name: Extract ULTRON source
+        run: |
+          unzip ULTRON_MOBILE_POCO_X6_PRO.zip -d source
+          cp source/ULTRON_MOBILE/App.tsx ULTRON/App.tsx
+          cp source/ULTRON_MOBILE/index.js ULTRON/index.js
+          cp source/ULTRON_MOBILE/app.json ULTRON/app.json
+          cp source/ULTRON_MOBILE/tsconfig.json ULTRON/tsconfig.json
+          cp source/ULTRON_MOBILE/package.json ULTRON/package.json
+          cp -r source/ULTRON_MOBILE/src ULTRON/src
+
+      - name: Install dependencies
+        working-directory: ULTRON
+        run: npm install
+
+      - name: Build APK
+        working-directory: ULTRON
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ULTRON-ANDROID-APK
+          path: ULTRON/android/app/build/outputs/apk/debug/app-debug.apk
