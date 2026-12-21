@@ -1,11 +1,7 @@
-
 name: Build ULTRON Android APK
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - 'ULTRON_MOBILE_POCO_X6_PRO.zip'
 
 jobs:
   build:
@@ -15,47 +11,46 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android
-        uses: android-actions/setup-android@v3
-
-      - name: Create React Native project
+      - name: Unpack project zip if present
         run: |
-          npx @react-native-community/cli@latest init ULTRON --version 0.81.0
+          if [ -f "ULTRON_MOBILE_POCO_X6_PRO.zip" ]; then
+            mkdir -p ulton_src
+            unzip -o ULTRON_MOBILE_POCO_X6_PRO.zip -d ulton_src
+          fi
+          ls -la
 
-      - name: Extract ULTRON source
+      - name: Find Android project root and build APK
         run: |
-          unzip ULTRON_MOBILE_POCO_X6_PRO.zip -d source
-          cp source/ULTRON_MOBILE/App.tsx ULTRON/App.tsx
-          cp source/ULTRON_MOBILE/index.js ULTRON/index.js
-          cp source/ULTRON_MOBILE/app.json ULTRON/app.json
-          cp source/ULTRON_MOBILE/tsconfig.json ULTRON/tsconfig.json
-          cp source/ULTRON_MOBILE/package.json ULTRON/package.json
-          cp -r source/ULTRON_MOBILE/src ULTRON/src
+          PROJ_DIR="."
+          if [ -f "gradlew" ]; then
+            PROJ_DIR="."
+          elif [ -f "ulton_src/gradlew" ]; then
+            PROJ_DIR="ulton_src"
+          else
+            FOUND_GRADLEW=$(find . -maxdepth 3 -name "gradlew" | head -n 1 || true)
+            if [ -n "$FOUND_GRADLEW" ]; then
+              PROJ_DIR=$(dirname "$FOUND_GRADLEW")
+            fi
+          fi
+          echo "Using project dir: $PROJ_DIR"
+          cd "$PROJ_DIR"
+          if [ -f "gradlew" ]; then
+            chmod +x gradlew
+            ./gradlew assembleDebug --stacktrace
+          else
+            echo "ERROR: gradlew tapılmadı. ZIP-in içi belədir:"
+            find .. -maxdepth 3
+            exit 1
+          fi
 
-      - name: Install dependencies
-        working-directory: ULTRON
-        run: npm install
-
-      - name: Build APK
-        working-directory: ULTRON
-        run: |
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug
-
-      - name: Upload APK
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ULTRON-ANDROID-APK
-          path: ULTRON/android/app/build/outputs/apk/debug/app-debug.apk
+          name: ULTRON-APK
+          path: "**/build/outputs/apk/**/*.apk"
